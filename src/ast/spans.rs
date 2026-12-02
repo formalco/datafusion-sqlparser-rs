@@ -1958,6 +1958,7 @@ impl Spanned for TableFactor {
                 json_path: _,
                 sample: _,
                 index_hints: _,
+                inheritance: _,
             } => union_spans(
                 name.0
                     .iter()

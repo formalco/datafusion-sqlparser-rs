@@ -577,6 +577,7 @@ fn parse_update_with_table_alias() {
                         json_path: None,
                         sample: None,
                         index_hints: vec![],
+                        inheritance: None,
                     },
                     joins: vec![],
                 },
@@ -679,6 +680,7 @@ fn parse_select_with_table_alias() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             },
             joins: vec![],
         }]
@@ -877,6 +879,7 @@ fn parse_where_delete_with_alias_statement() {
                     json_path: None,
                     sample: None,
                     index_hints: vec![],
+                    inheritance: None,
                 },
                 from[0].relation,
             );
@@ -893,6 +896,7 @@ fn parse_where_delete_with_alias_statement() {
                         json_path: None,
                         sample: None,
                         index_hints: vec![],
+                        inheritance: None,
                     },
                     joins: vec![],
                 }]),
@@ -7470,6 +7474,7 @@ fn parse_joins_on() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             },
             global,
             join_operator: f(JoinConstraint::On(Expr::BinaryOp {
@@ -7612,6 +7617,7 @@ fn parse_joins_using() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             },
             global: false,
             join_operator: f(JoinConstraint::Using(vec![ObjectName::from(vec![
@@ -7707,6 +7713,7 @@ fn parse_natural_join() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             },
             global: false,
             join_operator: f(JoinConstraint::Natural),
@@ -10078,6 +10085,7 @@ fn parse_merge() {
                     json_path: None,
                     sample: None,
                     index_hints: vec![],
+                    inheritance: None,
                 }
             );
             assert_eq!(table, table_no_into);
@@ -11429,6 +11437,7 @@ fn parse_pivot_table() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             }),
             aggregate_functions: vec![
                 expected_function("a", None),
@@ -11509,6 +11518,7 @@ fn parse_pivot_table() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             }),
             aggregate_functions: vec![
                 ExprWithAlias {
@@ -11588,6 +11598,7 @@ fn parse_unpivot_table() {
             json_path: None,
             sample: None,
             index_hints: vec![],
+            inheritance: None,
         }),
         null_inclusion: None,
         value: Expr::Identifier(Ident::new("quantity")),
@@ -11844,6 +11855,7 @@ fn parse_select_table_with_index_hints() {
                 json_path: None,
                 sample: None,
                 index_hints: vec![],
+                inheritance: None,
             },
             joins: vec![],
         }]
@@ -11873,6 +11885,7 @@ fn parse_pivot_unpivot_table() {
                     json_path: None,
                     sample: None,
                     index_hints: vec![],
+                    inheritance: None,
                 }),
                 null_inclusion: None,
                 value: Expr::Identifier(Ident::new("population")),
@@ -18950,4 +18963,51 @@ fn parse_non_pg_dialects_keep_xml_names_as_regular_identifiers() {
     // be treated as a regular column identifier, not a typed-string prefix.
     let dialects = all_dialects_except(|d| d.supports_xml_expressions());
     dialects.verified_only_select("SELECT xml FROM t");
+}
+
+#[test]
+fn parse_only_table_name() {
+    let dialects = TestedDialects::new(vec![Box::new(GenericDialect {})]);
+    for (sql, expected_name, expected_alias) in [
+        ("SELECT * FROM only", "only", None),
+        ("SELECT * FROM only;", "only", None),
+        ("SELECT * FROM only t", "only", Some("t")),
+        ("SELECT * FROM only AS t", "only", Some("t")),
+        ("SELECT * FROM ONLY t", "ONLY", Some("t")),
+        ("SELECT * FROM only.t", "only.t", None),
+    ] {
+        let select = dialects.verified_only_select_with_canonical(sql, sql.trim_end_matches(';'));
+        let TableFactor::Table {
+            name,
+            alias,
+            inheritance,
+            ..
+        } = &select.from[0].relation
+        else {
+            panic!("expected a table: {select:?}");
+        };
+        assert_eq!(name.to_string(), expected_name);
+        assert_eq!(
+            alias.as_ref().map(|a| a.name.value.as_str()),
+            expected_alias
+        );
+        assert_eq!(*inheritance, None);
+    }
+
+    for sql in [
+        "SELECT * FROM only WHERE id = 1",
+        "SELECT * FROM only ORDER BY id",
+        "SELECT * FROM only LIMIT 1",
+        "SELECT * FROM only JOIN other ON only.id = other.id",
+        "SELECT * FROM only, other",
+        "SELECT * FROM only UNION SELECT * FROM other",
+        "SELECT * FROM other JOIN only ON other.id = only.id",
+        "SELECT * FROM (SELECT * FROM only) AS t",
+        "UPDATE only SET id = 1",
+        "UPDATE only AS t SET id = 1",
+        "DELETE FROM only",
+        "DELETE FROM only WHERE id = 1",
+    ] {
+        dialects.verified_stmt(sql);
+    }
 }

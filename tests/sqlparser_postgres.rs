@@ -25,7 +25,7 @@ mod test_utils;
 use helpers::attached_token::AttachedToken;
 use sqlparser::ast::*;
 use sqlparser::dialect::{GenericDialect, PostgreSqlDialect};
-use sqlparser::parser::ParserError;
+use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::Span;
 use test_utils::*;
 
@@ -9223,5 +9223,275 @@ fn parse_lock_table() {
             }
             _ => panic!("Expected Lock, got: {stmt:?}"),
         }
+    }
+}
+
+#[test]
+fn parse_table_inheritance_markers() {
+    fn assert_relation(
+        relation: &TableFactor,
+        expected_name: &str,
+        expected_alias: Option<&str>,
+        expected_inheritance: Option<TableInheritance>,
+    ) {
+        match relation {
+            TableFactor::Table {
+                name,
+                alias,
+                inheritance,
+                ..
+            } => {
+                assert_eq!(name.to_string(), expected_name);
+                assert_eq!(
+                    alias.as_ref().map(|a| a.name.value.as_str()),
+                    expected_alias
+                );
+                assert_eq!(*inheritance, expected_inheritance);
+            }
+            other => panic!("expected a table, got {other:?}"),
+        }
+    }
+
+    let only = Some(TableInheritance::Only {
+        parenthesized: false,
+    });
+    let only_parenthesized = Some(TableInheritance::Only {
+        parenthesized: true,
+    });
+    let descendants = Some(TableInheritance::IncludeDescendants);
+
+    for (sql, name, alias, inheritance) in [
+        ("SELECT * FROM ONLY t", "t", None, only),
+        ("SELECT * FROM ONLY t AS x", "t", Some("x"), only),
+        ("SELECT * FROM ONLY (t)", "t", None, only_parenthesized),
+        (
+            "SELECT * FROM ONLY (app.t) x",
+            "app.t",
+            Some("x"),
+            only_parenthesized,
+        ),
+        ("SELECT * FROM t *", "t", None, descendants),
+        (
+            "SELECT * FROM app.t * AS x",
+            "app.t",
+            Some("x"),
+            descendants,
+        ),
+        ("SELECT * FROM \"only\"", "\"only\"", None, None),
+    ] {
+        let select = pg().verified_only_select(sql);
+        assert_relation(&select.from[0].relation, name, alias, inheritance);
+    }
+
+    let select = pg().verified_only_select("SELECT * FROM ONLY a JOIN b * ON a.id = b.id");
+    assert_relation(&select.from[0].relation, "a", None, only);
+    assert_relation(&select.from[0].joins[0].relation, "b", None, descendants);
+
+    for (sql, inheritance) in [
+        ("UPDATE ONLY t SET id = 1", only),
+        ("UPDATE ONLY (t) SET id = 1", only_parenthesized),
+        ("UPDATE t * SET id = 1", descendants),
+    ] {
+        match pg().verified_stmt(sql) {
+            Statement::Update(Update { table, .. }) => {
+                assert_relation(&table.relation, "t", None, inheritance)
+            }
+            other => panic!("expected an update, got {other:?}"),
+        }
+    }
+
+    for (sql, inheritance) in [
+        ("DELETE FROM ONLY t", only),
+        ("DELETE FROM ONLY (t)", only_parenthesized),
+        ("DELETE FROM t *", descendants),
+    ] {
+        match pg().verified_stmt(sql) {
+            Statement::Delete(Delete {
+                from: FromTable::WithFromKeyword(from),
+                ..
+            }) => assert_relation(&from[0].relation, "t", None, inheritance),
+            other => panic!("expected a delete, got {other:?}"),
+        }
+    }
+
+    pg().one_statement_parses_to("SELECT * FROM t*", "SELECT * FROM t *");
+    pg().one_statement_parses_to("SELECT * FROM ONLY(t)", "SELECT * FROM ONLY (t)");
+    pg().one_statement_parses_to("UPDATE t* SET id = 1", "UPDATE t * SET id = 1");
+    pg().one_statement_parses_to("DELETE FROM t*", "DELETE FROM t *");
+
+    assert_eq!(
+        pg().parse_sql_statements("SELECT * FROM ONLY").unwrap_err(),
+        ParserError::ParserError("Expected: identifier, found: EOF".to_string())
+    );
+
+    for sql in [
+        "SELECT * FROM ONLY t *",
+        "SELECT * FROM ONLY (t *)",
+        "SELECT * FROM ONLY (t",
+        "SELECT * FROM ONLY ()",
+    ] {
+        assert!(pg().parse_sql_statements(sql).is_err(), "{sql}");
+    }
+
+    let other_dialects = all_dialects_where(|d| !d.supports_table_inheritance_markers());
+    for sql in [
+        "SELECT * FROM t *",
+        "UPDATE t * SET id = 1",
+        "DELETE FROM t *",
+    ] {
+        for dialect in &other_dialects.dialects {
+            assert!(
+                Parser::parse_sql(dialect.as_ref(), sql).is_err(),
+                "{sql} with {dialect:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn display_table_inheritance_propagates_write_errors() {
+    use core::fmt::{self, Write};
+
+    struct RejectingWriter(&'static str);
+
+    impl Write for RejectingWriter {
+        fn write_str(&mut self, value: &str) -> fmt::Result {
+            if value == self.0 {
+                Err(fmt::Error)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    for (sql, rejected) in [
+        ("SELECT * FROM ONLY (t)", "ONLY ("),
+        ("SELECT * FROM ONLY t", "ONLY "),
+        ("SELECT * FROM t *", " *"),
+        ("SELECT * FROM t", "t"),
+    ] {
+        let stmt = pg().verified_stmt(sql);
+        let mut writer = RejectingWriter(rejected);
+        assert_eq!(write!(writer, "{stmt}"), Err(fmt::Error), "{sql}");
+    }
+}
+
+#[test]
+fn parse_only_table_factor() {
+    fn assert_table(
+        relation: &TableFactor,
+        expected_name: &str,
+        expected_alias: Option<&str>,
+        expected_inheritance: Option<TableInheritance>,
+    ) {
+        let TableFactor::Table {
+            name,
+            alias,
+            inheritance,
+            ..
+        } = relation
+        else {
+            panic!("expected a table, got {relation:?}");
+        };
+        assert_eq!(name.to_string(), expected_name);
+        assert_eq!(
+            alias.as_ref().map(|a| a.name.value.as_str()),
+            expected_alias
+        );
+        assert_eq!(*inheritance, expected_inheritance);
+    }
+
+    let only = Some(TableInheritance::Only {
+        parenthesized: false,
+    });
+    let only_parenthesized = Some(TableInheritance::Only {
+        parenthesized: true,
+    });
+
+    for (sql, name, alias, inheritance) in [
+        ("SELECT secret FROM ONLY notes", "notes", None, only),
+        ("SELECT secret AS v FROM ONLY notes", "notes", None, only),
+        (
+            "SELECT notes.secret AS v FROM ONLY notes",
+            "notes",
+            None,
+            only,
+        ),
+        (
+            "SELECT secret FROM ONLY notes AS n",
+            "notes",
+            Some("n"),
+            only,
+        ),
+        (
+            "SELECT secret FROM ONLY public.notes",
+            "public.notes",
+            None,
+            only,
+        ),
+        ("SELECT secret FROM ONLY \"notes\"", "\"notes\"", None, only),
+        (
+            "SELECT secret FROM ONLY (notes)",
+            "notes",
+            None,
+            only_parenthesized,
+        ),
+        (
+            "SELECT secret FROM ONLY (public.notes) AS n",
+            "public.notes",
+            Some("n"),
+            only_parenthesized,
+        ),
+        ("SELECT * FROM \"ONLY\" t", "\"ONLY\"", Some("t"), None),
+    ] {
+        let select = pg().verified_only_select(sql);
+        assert_table(&select.from[0].relation, name, alias, inheritance);
+    }
+
+    let select = pg()
+        .verified_only_select("SELECT secret FROM users JOIN ONLY notes ON users.id = notes.id");
+    assert_table(&select.from[0].relation, "users", None, None);
+    assert_table(&select.from[0].joins[0].relation, "notes", None, only);
+
+    for (sql, name) in [
+        ("UPDATE ONLY notes SET secret = 'x'", "notes"),
+        ("UPDATE ONLY public.notes SET secret = 'x'", "public.notes"),
+    ] {
+        let Statement::Update(Update { table, .. }) = pg().verified_stmt(sql) else {
+            panic!("expected an update: {sql}");
+        };
+        assert_table(&table.relation, name, None, only);
+    }
+
+    let Statement::Delete(Delete {
+        from: FromTable::WithFromKeyword(from),
+        ..
+    }) = pg().verified_stmt("DELETE FROM ONLY notes")
+    else {
+        panic!("expected a delete");
+    };
+    assert_table(&from[0].relation, "notes", None, only);
+
+    // `ONLY` is reserved in PostgreSQL, so a table named `only` must be quoted.
+    for (sql, expected) in [
+        ("SELECT * FROM only", "Expected: identifier, found: EOF"),
+        ("SELECT * FROM only.t", "Expected: identifier, found: ."),
+        ("SELECT * FROM only(1, 2)", "Expected: identifier, found: 1"),
+        ("UPDATE only SET a = 1", "Expected: SET, found: ="),
+    ] {
+        assert_eq!(
+            pg().parse_sql_statements(sql),
+            Err(ParserError::ParserError(expected.to_string())),
+            "{sql}"
+        );
+    }
+
+    let generic = TestedDialects::new(vec![Box::new(GenericDialect {})]);
+    for sql in [
+        "SELECT * FROM only(1, 2)",
+        "SELECT * FROM \"ONLY\" t",
+        "SELECT * FROM only AS o",
+    ] {
+        generic.verified_stmt(sql);
     }
 }
