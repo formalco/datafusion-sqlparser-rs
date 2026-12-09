@@ -1174,6 +1174,8 @@ define_keywords!(
     WRAPPER,
     WRITE,
     XML,
+    XMLATTRIBUTES,
+    XMLELEMENT,
     XMLNAMESPACES,
     XMLTABLE,
     XOR,
