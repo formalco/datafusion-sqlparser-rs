@@ -19,7 +19,7 @@ use crate::{
     ast::{
         ddl::AlterSchema, query::SelectItemQualifiedWildcardKind, AlterSchemaOperation, AlterTable,
         ColumnOptions, CreateOperator, CreateOperatorClass, CreateOperatorFamily, CreateView,
-        ExportData, Owner, TypedString,
+        ExportData, Owner, TypedString, XmlAttribute,
     },
     tokenizer::TokenWithSpan,
 };
@@ -1548,6 +1548,14 @@ impl Spanned for Expr {
                 .union(&overlay_what.span())
                 .union(&overlay_from.span())
                 .union_opt(&overlay_for.as_ref().map(|i| i.span())),
+            Expr::XmlElement {
+                name,
+                attributes,
+                content,
+            } => name
+                .span
+                .union(&union_spans(attributes.iter().map(|a| a.span())))
+                .union(&union_spans(content.iter().map(|c| c.span()))),
             Expr::Collate { expr, collation } => expr
                 .span()
                 .union(&union_spans(collation.0.iter().map(|i| i.span()))),
@@ -2585,6 +2593,13 @@ impl Spanned for OutputClause {
                     .chain(select_items.iter().map(Spanned::span)),
             ),
         }
+    }
+}
+
+impl Spanned for XmlAttribute {
+    fn span(&self) -> Span {
+        let XmlAttribute { value, alias } = self;
+        value.span().union_opt(&alias.as_ref().map(|a| a.span))
     }
 }
 

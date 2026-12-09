@@ -1572,6 +1572,12 @@ impl<'a> Parser<'a> {
                 Ok(Some(self.parse_substring()?))
             }
             Keyword::OVERLAY => Ok(Some(self.parse_overlay_expr()?)),
+            Keyword::XMLELEMENT
+                if self.dialect.supports_xml_expressions()
+                    && self.peek_token_ref().token == Token::LParen =>
+            {
+                Ok(Some(self.parse_xml_element_expr()?))
+            }
             Keyword::TRIM => Ok(Some(self.parse_trim_expr()?)),
             Keyword::INTERVAL => Ok(Some(self.parse_interval()?)),
             // Treat ARRAY[1,2,3] as an array [1,2,3], otherwise try as subquery or a function call
@@ -2968,6 +2974,46 @@ impl<'a> Parser<'a> {
             overlay_what: Box::new(what_expr),
             overlay_from: Box::new(from_expr),
             overlay_for: for_expr.map(Box::new),
+        })
+    }
+
+    /// Parse a SQL/XML `XMLELEMENT` expression.
+    ///
+    /// See [Expr::XmlElement]
+    pub fn parse_xml_element_expr(&mut self) -> Result<Expr, ParserError> {
+        self.expect_token(&Token::LParen)?;
+        self.expect_keyword_is(Keyword::NAME)?;
+        let name = self.parse_identifier()?;
+
+        let mut attributes = Vec::new();
+        let mut content = Vec::new();
+
+        if self.consume_token(&Token::Comma) {
+            if self.parse_keyword_with_tokens(Keyword::XMLATTRIBUTES, &[Token::LParen]) {
+                attributes = self.parse_comma_separated(|p| {
+                    let value = p.parse_expr()?;
+                    let alias = if p.parse_keyword(Keyword::AS) {
+                        Some(p.parse_identifier()?)
+                    } else {
+                        None
+                    };
+                    Ok(XmlAttribute { value, alias })
+                })?;
+                self.expect_token(&Token::RParen)?;
+                if self.consume_token(&Token::Comma) {
+                    content = self.parse_comma_separated(Parser::parse_expr)?;
+                }
+            } else {
+                content = self.parse_comma_separated(Parser::parse_expr)?;
+            }
+        }
+
+        self.expect_token(&Token::RParen)?;
+
+        Ok(Expr::XmlElement {
+            name,
+            attributes,
+            content,
         })
     }
 

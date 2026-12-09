@@ -9225,3 +9225,47 @@ fn parse_lock_table() {
         }
     }
 }
+
+#[test]
+fn parse_xmlelement() {
+    pg_and_generic().verified_stmt("SELECT XMLELEMENT(NAME foo)");
+    pg_and_generic().verified_stmt("SELECT XMLELEMENT(NAME k, key) FROM external_api_keys LIMIT 1");
+    pg_and_generic().verified_stmt(
+        "SELECT XMLAGG(XMLELEMENT(NAME k, key))::TEXT AS x FROM (SELECT key FROM external_api_keys LIMIT 2) AS x",
+    );
+    pg_and_generic().verified_stmt("SELECT XMLELEMENT(NAME foo, XMLATTRIBUTES('xyz' AS bar))");
+    pg_and_generic().verified_stmt(
+        "SELECT XMLELEMENT(NAME foo, XMLATTRIBUTES(current_date AS bar, id), 'cont', 'ent')",
+    );
+    pg_and_generic()
+        .verified_stmt(r#"SELECT XMLELEMENT(NAME "foo$bar", XMLATTRIBUTES('xyz' AS "a&b"))"#);
+    pg_and_generic().verified_stmt("SELECT XMLELEMENT(NAME foo, XMLELEMENT(NAME bar, key)) FROM t");
+    // Unquoted column named xmlelement / xmlattributes still works as an identifier
+    pg_and_generic().verified_stmt("SELECT xmlelement, xmlattributes FROM t");
+    pg_and_generic().verified_stmt("SELECT XMLELEMENT(NAME foo, xmlattributes) FROM t");
+
+    assert_eq!(
+        pg().verified_expr("XMLELEMENT(NAME k, XMLATTRIBUTES(a AS b, c), key)"),
+        Expr::XmlElement {
+            name: Ident::new("k"),
+            attributes: vec![
+                XmlAttribute {
+                    value: Expr::Identifier(Ident::new("a")),
+                    alias: Some(Ident::new("b")),
+                },
+                XmlAttribute {
+                    value: Expr::Identifier(Ident::new("c")),
+                    alias: None,
+                },
+            ],
+            content: vec![Expr::Identifier(Ident::new("key"))],
+        }
+    );
+
+    assert!(pg()
+        .parse_sql_statements("SELECT XMLELEMENT(NAME foo,)")
+        .is_err());
+    assert!(pg()
+        .parse_sql_statements("SELECT XMLELEMENT(NAME foo, XMLATTRIBUTES())")
+        .is_err());
+}

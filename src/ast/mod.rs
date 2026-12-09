@@ -1225,6 +1225,20 @@ pub enum Expr {
         /// Optional `FOR` length expression limiting the overlay span.
         overlay_for: Option<Box<Expr>>,
     },
+    /// SQL/XML `XMLELEMENT` expression:
+    /// ```sql
+    /// XMLELEMENT(NAME name [, XMLATTRIBUTES(val [AS alias], ...)] [, content, ...])
+    /// ```
+    ///
+    /// [PostgreSQL](https://www.postgresql.org/docs/current/functions-xml.html)
+    XmlElement {
+        /// Element name.
+        name: Ident,
+        /// Optional `XMLATTRIBUTES(...)` entries.
+        attributes: Vec<XmlAttribute>,
+        /// Optional element content expressions.
+        content: Vec<Expr>,
+    },
     /// `expr COLLATE collation`
     Collate {
         /// The expression being collated.
@@ -2151,6 +2165,24 @@ impl fmt::Display for Expr {
                     write!(f, " FOR {for_part}")?;
                 }
 
+                write!(f, ")")
+            }
+            Expr::XmlElement {
+                name,
+                attributes,
+                content,
+            } => {
+                write!(f, "XMLELEMENT(NAME {name}")?;
+                if !attributes.is_empty() {
+                    write!(
+                        f,
+                        ", XMLATTRIBUTES({})",
+                        display_comma_separated(attributes)
+                    )?;
+                }
+                if !content.is_empty() {
+                    write!(f, ", {}", display_comma_separated(content))?;
+                }
                 write!(f, ")")
             }
             Expr::IsDistinctFrom(a, b) => write!(f, "{a} IS DISTINCT FROM {b}"),
@@ -12615,6 +12647,31 @@ impl From<VacuumStatement> for Statement {
 impl From<ResetStatement> for Statement {
     fn from(r: ResetStatement) -> Self {
         Self::Reset(r)
+    }
+}
+
+/// An attribute entry inside `XMLATTRIBUTES(...)` in an `XMLELEMENT(...)` expression.
+///
+/// ```sql
+/// value [ AS alias ]
+/// ```
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub struct XmlAttribute {
+    /// Attribute value expression.
+    pub value: Expr,
+    /// Optional attribute name alias (`AS alias`).
+    pub alias: Option<Ident>,
+}
+
+impl fmt::Display for XmlAttribute {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}", self.value)?;
+        if let Some(alias) = &self.alias {
+            write!(f, " AS {alias}")?;
+        }
+        Ok(())
     }
 }
 
