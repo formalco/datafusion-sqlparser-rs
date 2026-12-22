@@ -24473,3 +24473,12 @@ fn parse_rlike_and_regexp_null() {
         );
     }
 }
+
+#[test]
+fn parse_create_table_with_legacy_redshift_options() {
+    let dialects = pg_and_generic();
+    dialects.verified_stmt("CREATE TABLE t (a INT) BACKUP NO DISTSTYLE KEY DISTKEY(a) SORTKEY(a)");
+    dialects.verified_stmt(
+        "CREATE TABLE t BACKUP YES DISTSTYLE KEY DISTKEY(a) SORTKEY(a) AS SELECT 1 AS a",
+    );
+}

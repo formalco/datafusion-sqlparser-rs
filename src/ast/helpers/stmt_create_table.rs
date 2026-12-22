@@ -28,7 +28,7 @@ use crate::ast::{
     ClusteredBy, ColumnDef, CommentDef, CreateTable, CreateTableLikeKind, CreateTableOptions,
     DistStyle, Expr, FileFormat, ForValues, HiveDistributionStyle, HiveFormat, Ident,
     InitializeKind, ObjectName, OnCommit, OneOrManyWithParens, Query, RefreshModeKind,
-    RowAccessPolicy, SqliteTableOptions, Statement, StorageLifecyclePolicy,
+    RowAccessPolicy, SortKey, SqliteTableOptions, Statement, StorageLifecyclePolicy,
     StorageSerializationPolicy, TableConstraint, TableVersion, Tag, WithData, WrappedCollection,
 };
 
@@ -186,7 +186,7 @@ pub struct CreateTableBuilder {
     /// Redshift `DISTKEY` option.
     pub distkey: Option<Expr>,
     /// Redshift `SORTKEY` option.
-    pub sortkey: Option<Vec<Expr>>,
+    pub sortkey: Option<SortKey>,
     /// Redshift `BACKUP` option.
     pub backup: Option<bool>,
     /// `MULTISET | SET` table-kind prefix.
@@ -575,7 +575,7 @@ impl CreateTableBuilder {
         self
     }
     /// Set Redshift `SORTKEY` option.
-    pub fn sortkey(mut self, sortkey: Option<Vec<Expr>>) -> Self {
+    pub fn sortkey(mut self, sortkey: Option<SortKey>) -> Self {
         self.sortkey = sortkey;
         self
     }
