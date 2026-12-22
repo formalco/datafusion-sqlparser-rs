@@ -28,7 +28,7 @@ use crate::ast::{
     ClusteredBy, ColumnDef, CommentDef, CreateTable, CreateTableLikeKind, CreateTableOptions,
     DistStyle, Expr, FileFormat, ForValues, HiveDistributionStyle, HiveFormat, Ident,
     InitializeKind, ObjectName, OnCommit, OneOrManyWithParens, Query, RefreshModeKind,
-    RowAccessPolicy, Statement, StorageLifecyclePolicy, StorageSerializationPolicy,
+    RowAccessPolicy, SortKeyStyle, Statement, StorageLifecyclePolicy, StorageSerializationPolicy,
     TableConstraint, TableVersion, Tag, WithData, WrappedCollection,
 };
 
@@ -185,6 +185,8 @@ pub struct CreateTableBuilder {
     pub distkey: Option<Expr>,
     /// Redshift `SORTKEY` option.
     pub sortkey: Option<Vec<Expr>>,
+    /// Explicit Redshift sort style for the `SORTKEY` option.
+    pub sortkey_style: Option<SortKeyStyle>,
     /// Redshift `BACKUP` option.
     pub backup: Option<bool>,
     /// `MULTISET | SET` table-kind prefix.
@@ -258,6 +260,7 @@ impl CreateTableBuilder {
             diststyle: None,
             distkey: None,
             sortkey: None,
+            sortkey_style: None,
             backup: None,
             multiset: None,
             fallback: None,
@@ -570,6 +573,11 @@ impl CreateTableBuilder {
         self.sortkey = sortkey;
         self
     }
+    /// Set the explicit Redshift sort style.
+    pub fn sortkey_style(mut self, sortkey_style: Option<SortKeyStyle>) -> Self {
+        self.sortkey_style = sortkey_style;
+        self
+    }
     /// Set the Redshift `BACKUP` option.
     pub fn backup(mut self, backup: Option<bool>) -> Self {
         self.backup = backup;
@@ -653,6 +661,7 @@ impl CreateTableBuilder {
             diststyle: self.diststyle,
             distkey: self.distkey,
             sortkey: self.sortkey,
+            sortkey_style: self.sortkey_style,
             backup: self.backup,
             multiset: self.multiset,
             fallback: self.fallback,
@@ -738,6 +747,7 @@ impl From<CreateTable> for CreateTableBuilder {
             diststyle: table.diststyle,
             distkey: table.distkey,
             sortkey: table.sortkey,
+            sortkey_style: table.sortkey_style,
             backup: table.backup,
             multiset: table.multiset,
             fallback: table.fallback,

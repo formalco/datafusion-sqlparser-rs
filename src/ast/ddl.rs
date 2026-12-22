@@ -3116,6 +3116,8 @@ pub struct CreateTable {
     /// Redshift `SORTKEY` option
     /// <https://docs.aws.amazon.com/redshift/latest/dg/r_CREATE_TABLE_NEW.html>
     pub sortkey: Option<Vec<Expr>>,
+    /// Explicit Redshift sort style for the `SORTKEY` option.
+    pub sortkey_style: Option<SortKeyStyle>,
     /// Redshift `BACKUP` option: `BACKUP { YES | NO }`
     /// <https://docs.aws.amazon.com/redshift/latest/dg/r_CREATE_TABLE_NEW.html>
     pub backup: Option<bool>,
@@ -3456,6 +3458,9 @@ impl fmt::Display for CreateTable {
             write!(f, " DISTKEY({distkey})")?;
         }
         if let Some(sortkey) = &self.sortkey {
+            if let Some(style) = self.sortkey_style {
+                write!(f, " {style}")?;
+            }
             write!(f, " SORTKEY({})", display_comma_separated(sortkey))?;
         }
         if let Some(query) = &self.query {
@@ -3605,6 +3610,26 @@ impl fmt::Display for DistStyle {
             DistStyle::Key => write!(f, "KEY"),
             DistStyle::All => write!(f, "ALL"),
         }
+    }
+}
+
+/// Explicit Redshift sort style for a table's sort key.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub enum SortKeyStyle {
+    /// `COMPOUND SORTKEY`
+    Compound,
+    /// `INTERLEAVED SORTKEY`
+    Interleaved,
+}
+
+impl fmt::Display for SortKeyStyle {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Self::Compound => "COMPOUND",
+            Self::Interleaved => "INTERLEAVED",
+        })
     }
 }
 

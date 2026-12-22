@@ -542,3 +542,29 @@ fn test_partiql_from_alias_with_at_index() {
         _ => panic!("expected table factor"),
     }
 }
+
+#[test]
+fn test_create_table_explicit_sortkey_style() {
+    redshift().verified_stmt("CREATE TABLE t (a INT, b INT) COMPOUND SORTKEY(a, b)");
+    redshift().verified_stmt("CREATE TABLE t (a INT, b INT) INTERLEAVED SORTKEY(a, b)");
+    redshift().verified_stmt("CREATE TABLE t COMPOUND SORTKEY(a) AS SELECT 1 AS a");
+    redshift().verified_stmt("CREATE TABLE t INTERLEAVED SORTKEY(a) AS SELECT 1 AS a");
+}
+
+#[test]
+fn test_create_table_redshift_options_in_any_order() {
+    let plain = "CREATE TABLE t (a INT) BACKUP NO DISTSTYLE KEY DISTKEY(a) SORTKEY(a)";
+    redshift().one_statement_parses_to(
+        "CREATE TABLE t (a INT) SORTKEY(a) DISTKEY(a) DISTSTYLE KEY BACKUP NO",
+        plain,
+    );
+    redshift().verified_stmt(plain);
+
+    let ctas =
+        "CREATE TABLE t BACKUP YES DISTSTYLE KEY DISTKEY(a) INTERLEAVED SORTKEY(a) AS SELECT 1 AS a";
+    redshift().one_statement_parses_to(
+        "CREATE TABLE t DISTKEY(a) INTERLEAVED SORTKEY(a) BACKUP YES DISTSTYLE KEY AS SELECT 1 AS a",
+        ctas,
+    );
+    redshift().verified_stmt(ctas);
+}

@@ -606,6 +606,7 @@ impl Spanned for CreateTable {
             diststyle: _,
             distkey: _,
             sortkey: _,
+            sortkey_style: _,
             backup: _,
             multiset: _,
             fallback: _,
