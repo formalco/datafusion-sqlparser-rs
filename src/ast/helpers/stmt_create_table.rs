@@ -28,7 +28,7 @@ use crate::ast::{
     ClusteredBy, ColumnDef, CommentDef, CreateTable, CreateTableLikeKind, CreateTableOptions,
     DistStyle, Expr, FileFormat, ForValues, HiveDistributionStyle, HiveFormat, Ident,
     InitializeKind, ObjectName, OnCommit, OneOrManyWithParens, Query, RefreshModeKind,
-    RowAccessPolicy, SortKeyStyle, Statement, StorageLifecyclePolicy, StorageSerializationPolicy,
+    RowAccessPolicy, SortKey, Statement, StorageLifecyclePolicy, StorageSerializationPolicy,
     TableConstraint, TableVersion, Tag, WithData, WrappedCollection,
 };
 
@@ -184,9 +184,7 @@ pub struct CreateTableBuilder {
     /// Redshift `DISTKEY` option.
     pub distkey: Option<Expr>,
     /// Redshift `SORTKEY` option.
-    pub sortkey: Option<Vec<Expr>>,
-    /// Explicit Redshift sort style for the `SORTKEY` option.
-    pub sortkey_style: Option<SortKeyStyle>,
+    pub sortkey: Option<SortKey>,
     /// Redshift `BACKUP` option.
     pub backup: Option<bool>,
     /// `MULTISET | SET` table-kind prefix.
@@ -260,7 +258,6 @@ impl CreateTableBuilder {
             diststyle: None,
             distkey: None,
             sortkey: None,
-            sortkey_style: None,
             backup: None,
             multiset: None,
             fallback: None,
@@ -569,13 +566,8 @@ impl CreateTableBuilder {
         self
     }
     /// Set Redshift `SORTKEY` option.
-    pub fn sortkey(mut self, sortkey: Option<Vec<Expr>>) -> Self {
+    pub fn sortkey(mut self, sortkey: Option<SortKey>) -> Self {
         self.sortkey = sortkey;
-        self
-    }
-    /// Set the explicit Redshift sort style.
-    pub fn sortkey_style(mut self, sortkey_style: Option<SortKeyStyle>) -> Self {
-        self.sortkey_style = sortkey_style;
         self
     }
     /// Set the Redshift `BACKUP` option.
@@ -661,7 +653,6 @@ impl CreateTableBuilder {
             diststyle: self.diststyle,
             distkey: self.distkey,
             sortkey: self.sortkey,
-            sortkey_style: self.sortkey_style,
             backup: self.backup,
             multiset: self.multiset,
             fallback: self.fallback,
@@ -747,7 +738,6 @@ impl From<CreateTable> for CreateTableBuilder {
             diststyle: table.diststyle,
             distkey: table.distkey,
             sortkey: table.sortkey,
-            sortkey_style: table.sortkey_style,
             backup: table.backup,
             multiset: table.multiset,
             fallback: table.fallback,

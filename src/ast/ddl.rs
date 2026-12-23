@@ -3115,9 +3115,7 @@ pub struct CreateTable {
     pub distkey: Option<Expr>,
     /// Redshift `SORTKEY` option
     /// <https://docs.aws.amazon.com/redshift/latest/dg/r_CREATE_TABLE_NEW.html>
-    pub sortkey: Option<Vec<Expr>>,
-    /// Explicit Redshift sort style for the `SORTKEY` option.
-    pub sortkey_style: Option<SortKeyStyle>,
+    pub sortkey: Option<SortKey>,
     /// Redshift `BACKUP` option: `BACKUP { YES | NO }`
     /// <https://docs.aws.amazon.com/redshift/latest/dg/r_CREATE_TABLE_NEW.html>
     pub backup: Option<bool>,
@@ -3458,10 +3456,7 @@ impl fmt::Display for CreateTable {
             write!(f, " DISTKEY({distkey})")?;
         }
         if let Some(sortkey) = &self.sortkey {
-            if let Some(style) = self.sortkey_style {
-                write!(f, " {style}")?;
-            }
-            write!(f, " SORTKEY({})", display_comma_separated(sortkey))?;
+            write!(f, " {sortkey}")?;
         }
         if let Some(query) = &self.query {
             write!(f, " AS {query}")?;
@@ -3613,18 +3608,38 @@ impl fmt::Display for DistStyle {
     }
 }
 
-/// Explicit Redshift sort style for a table's sort key.
+/// Redshift `[COMPOUND | INTERLEAVED] SORTKEY (...)` table option.
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub struct SortKey {
+    /// Explicit sort key kind, if specified.
+    pub kind: Option<SortKeyKind>,
+    /// Columns in the sort key.
+    pub columns: Vec<Expr>,
+}
+
+impl fmt::Display for SortKey {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        if let Some(kind) = self.kind {
+            write!(f, "{kind} ")?;
+        }
+        write!(f, "SORTKEY({})", display_comma_separated(&self.columns))
+    }
+}
+
+/// Explicit kind of a Redshift sort key.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Eq, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
-pub enum SortKeyStyle {
+pub enum SortKeyKind {
     /// `COMPOUND SORTKEY`
     Compound,
     /// `INTERLEAVED SORTKEY`
     Interleaved,
 }
 
-impl fmt::Display for SortKeyStyle {
+impl fmt::Display for SortKeyKind {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
             Self::Compound => "COMPOUND",

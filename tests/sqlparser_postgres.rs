@@ -6716,7 +6716,6 @@ fn parse_trigger_related_functions() {
             diststyle: None,
             distkey: None,
             sortkey: None,
-            sortkey_style: None,
             backup: None,
             multiset: None,
             fallback: None,

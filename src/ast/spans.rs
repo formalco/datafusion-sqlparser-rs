@@ -606,7 +606,6 @@ impl Spanned for CreateTable {
             diststyle: _,
             distkey: _,
             sortkey: _,
-            sortkey_style: _,
             backup: _,
             multiset: _,
             fallback: _,
@@ -623,6 +622,12 @@ impl Spanned for CreateTable {
                 .chain(partition_of.iter().map(|i| i.span()))
                 .chain(for_values.iter().map(|i| i.span())),
         )
+    }
+}
+
+impl Spanned for super::SortKey {
+    fn span(&self) -> Span {
+        union_spans(self.columns.iter().map(|column| column.span()))
     }
 }
 

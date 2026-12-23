@@ -8329,6 +8329,13 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn parse_sort_key(&mut self, kind: Option<SortKeyKind>) -> Result<SortKey, ParserError> {
+        self.expect_token(&Token::LParen)?;
+        let columns = self.parse_comma_separated(|p| p.parse_expr())?;
+        self.expect_token(&Token::RParen)?;
+        Ok(SortKey { kind, columns })
+    }
+
     /// Parse Hive formats.
     pub fn parse_hive_formats(&mut self) -> Result<Option<HiveFormat>, ParserError> {
         let mut hive_format: Option<HiveFormat> = None;
@@ -8625,8 +8632,7 @@ impl<'a> Parser<'a> {
 
         let strict = self.parse_keyword(Keyword::STRICT);
 
-        let (mut backup, mut diststyle, mut distkey, mut sortkey, mut sortkey_style) =
-            (None, None, None, None, None);
+        let (mut backup, mut diststyle, mut distkey, mut sortkey) = (None, None, None, None);
         if self.dialect.supports_redshift_create_table_options() {
             while let Some(keyword) = self.parse_one_of_keywords(&[
                 Keyword::BACKUP,
@@ -8652,17 +8658,15 @@ impl<'a> Parser<'a> {
                     Keyword::SORTKEY | Keyword::COMPOUND | Keyword::INTERLEAVED
                         if sortkey.is_none() =>
                     {
-                        sortkey_style = match keyword {
-                            Keyword::COMPOUND => Some(SortKeyStyle::Compound),
-                            Keyword::INTERLEAVED => Some(SortKeyStyle::Interleaved),
+                        let kind = match keyword {
+                            Keyword::COMPOUND => Some(SortKeyKind::Compound),
+                            Keyword::INTERLEAVED => Some(SortKeyKind::Interleaved),
                             _ => None,
                         };
-                        if sortkey_style.is_some() {
+                        if kind.is_some() {
                             self.expect_keyword_is(Keyword::SORTKEY)?;
                         }
-                        self.expect_token(&Token::LParen)?;
-                        sortkey = Some(self.parse_comma_separated(|p| p.parse_expr())?);
-                        self.expect_token(&Token::RParen)?;
+                        sortkey = Some(self.parse_sort_key(kind)?);
                     }
                     _ => {
                         return Err(ParserError::ParserError(format!(
@@ -8685,9 +8689,7 @@ impl<'a> Parser<'a> {
                 self.expect_token(&Token::RParen)?;
             }
             if self.parse_keyword(Keyword::SORTKEY) {
-                self.expect_token(&Token::LParen)?;
-                sortkey = Some(self.parse_comma_separated(|p| p.parse_expr())?);
-                self.expect_token(&Token::RParen)?;
+                sortkey = Some(self.parse_sort_key(None)?);
             }
         }
 
@@ -8745,7 +8747,6 @@ impl<'a> Parser<'a> {
             .diststyle(diststyle)
             .distkey(distkey)
             .sortkey(sortkey)
-            .sortkey_style(sortkey_style)
             .build())
     }
 

@@ -21,6 +21,7 @@ mod test_utils;
 use sqlparser::tokenizer::Span;
 use test_utils::*;
 
+use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::*;
 use sqlparser::dialect::GenericDialect;
 use sqlparser::dialect::RedshiftSqlDialect;
@@ -567,4 +568,29 @@ fn test_create_table_redshift_options_in_any_order() {
         ctas,
     );
     redshift().verified_stmt(ctas);
+}
+
+#[test]
+fn test_create_table_sort_key_ast() {
+    for (sql, kind) in [
+        ("CREATE TABLE t (a INT) SORTKEY(a)", None),
+        (
+            "CREATE TABLE t (a INT) COMPOUND SORTKEY(a)",
+            Some(SortKeyKind::Compound),
+        ),
+        (
+            "CREATE TABLE t (a INT) INTERLEAVED SORTKEY(a)",
+            Some(SortKeyKind::Interleaved),
+        ),
+    ] {
+        let stmt = redshift().verified_stmt(sql);
+        let table = CreateTableBuilder::try_from(stmt).unwrap().build();
+        assert_eq!(
+            table.sortkey,
+            Some(SortKey {
+                kind,
+                columns: vec![Expr::Identifier(Ident::new("a"))],
+            })
+        );
+    }
 }
