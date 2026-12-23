@@ -8329,6 +8329,13 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn parse_sort_key(&mut self, kind: Option<SortKeyKind>) -> Result<SortKey, ParserError> {
+        self.expect_token(&Token::LParen)?;
+        let columns = self.parse_comma_separated(|p| p.parse_expr())?;
+        self.expect_token(&Token::RParen)?;
+        Ok(SortKey { kind, columns })
+    }
+
     /// Parse Hive formats.
     pub fn parse_hive_formats(&mut self) -> Result<Option<HiveFormat>, ParserError> {
         let mut hive_format: Option<HiveFormat> = None;
@@ -8625,36 +8632,66 @@ impl<'a> Parser<'a> {
 
         let strict = self.parse_keyword(Keyword::STRICT);
 
-        // Redshift: BACKUP YES|NO
-        let backup = if self.parse_keyword(Keyword::BACKUP) {
-            let keyword = self.expect_one_of_keywords(&[Keyword::YES, Keyword::NO])?;
-            Some(keyword == Keyword::YES)
+        let (mut backup, mut diststyle, mut distkey, mut sortkey) = (None, None, None, None);
+        if self.dialect.supports_redshift_create_table_options() {
+            while let Some(keyword) = self.parse_one_of_keywords(&[
+                Keyword::BACKUP,
+                Keyword::DISTSTYLE,
+                Keyword::DISTKEY,
+                Keyword::SORTKEY,
+                Keyword::COMPOUND,
+                Keyword::INTERLEAVED,
+            ]) {
+                match keyword {
+                    Keyword::BACKUP if backup.is_none() => {
+                        let value = self.expect_one_of_keywords(&[Keyword::YES, Keyword::NO])?;
+                        backup = Some(value == Keyword::YES);
+                    }
+                    Keyword::DISTSTYLE if diststyle.is_none() => {
+                        diststyle = Some(self.parse_dist_style()?);
+                    }
+                    Keyword::DISTKEY if distkey.is_none() => {
+                        self.expect_token(&Token::LParen)?;
+                        distkey = Some(self.parse_expr()?);
+                        self.expect_token(&Token::RParen)?;
+                    }
+                    Keyword::SORTKEY | Keyword::COMPOUND | Keyword::INTERLEAVED
+                        if sortkey.is_none() =>
+                    {
+                        let kind = match keyword {
+                            Keyword::COMPOUND => Some(SortKeyKind::Compound),
+                            Keyword::INTERLEAVED => Some(SortKeyKind::Interleaved),
+                            _ => None,
+                        };
+                        if kind.is_some() {
+                            self.expect_keyword_is(Keyword::SORTKEY)?;
+                        }
+                        sortkey = Some(self.parse_sort_key(kind)?);
+                    }
+                    _ => {
+                        return Err(ParserError::ParserError(format!(
+                            "Duplicate table option {keyword:?} in CREATE TABLE"
+                        )))
+                    }
+                }
+            }
         } else {
-            None
-        };
-
-        // Redshift: DISTSTYLE, DISTKEY, SORTKEY
-        let diststyle = if self.parse_keyword(Keyword::DISTSTYLE) {
-            Some(self.parse_dist_style()?)
-        } else {
-            None
-        };
-        let distkey = if self.parse_keyword(Keyword::DISTKEY) {
-            self.expect_token(&Token::LParen)?;
-            let expr = self.parse_expr()?;
-            self.expect_token(&Token::RParen)?;
-            Some(expr)
-        } else {
-            None
-        };
-        let sortkey = if self.parse_keyword(Keyword::SORTKEY) {
-            self.expect_token(&Token::LParen)?;
-            let columns = self.parse_comma_separated(|p| p.parse_expr())?;
-            self.expect_token(&Token::RParen)?;
-            Some(columns)
-        } else {
-            None
-        };
+            if self.parse_keyword(Keyword::BACKUP) {
+                let keyword = self.expect_one_of_keywords(&[Keyword::YES, Keyword::NO])?;
+                backup = Some(keyword == Keyword::YES);
+            }
+            if self.parse_keyword(Keyword::DISTSTYLE) {
+                diststyle = Some(self.parse_dist_style()?);
+            }
+            if self.parse_keyword(Keyword::DISTKEY) {
+                self.expect_token(&Token::LParen)?;
+                distkey = Some(self.parse_expr()?);
+                self.expect_token(&Token::RParen)?;
+            }
+            if self.parse_keyword(Keyword::SORTKEY) {
+                sortkey = Some(self.parse_sort_key(None)?);
+            }
+        }
 
         // Parse optional `AS ( query )`
         let query = if self.parse_keyword(Keyword::AS) {

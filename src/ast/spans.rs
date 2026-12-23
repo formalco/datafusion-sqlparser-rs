@@ -625,6 +625,12 @@ impl Spanned for CreateTable {
     }
 }
 
+impl Spanned for super::SortKey {
+    fn span(&self) -> Span {
+        union_spans(self.columns.iter().map(|column| column.span()))
+    }
+}
+
 impl Spanned for ColumnDef {
     fn span(&self) -> Span {
         let ColumnDef {

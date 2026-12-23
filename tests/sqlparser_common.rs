@@ -18951,3 +18951,12 @@ fn parse_non_pg_dialects_keep_xml_names_as_regular_identifiers() {
     let dialects = all_dialects_except(|d| d.supports_xml_expressions());
     dialects.verified_only_select("SELECT xml FROM t");
 }
+
+#[test]
+fn parse_create_table_with_legacy_redshift_options() {
+    let dialects = pg_and_generic();
+    dialects.verified_stmt("CREATE TABLE t (a INT) BACKUP NO DISTSTYLE KEY DISTKEY(a) SORTKEY(a)");
+    dialects.verified_stmt(
+        "CREATE TABLE t BACKUP YES DISTSTYLE KEY DISTKEY(a) SORTKEY(a) AS SELECT 1 AS a",
+    );
+}
