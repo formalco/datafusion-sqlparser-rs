@@ -8671,6 +8671,24 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
+        } else {
+            if self.parse_keyword(Keyword::BACKUP) {
+                let keyword = self.expect_one_of_keywords(&[Keyword::YES, Keyword::NO])?;
+                backup = Some(keyword == Keyword::YES);
+            }
+            if self.parse_keyword(Keyword::DISTSTYLE) {
+                diststyle = Some(self.parse_dist_style()?);
+            }
+            if self.parse_keyword(Keyword::DISTKEY) {
+                self.expect_token(&Token::LParen)?;
+                distkey = Some(self.parse_expr()?);
+                self.expect_token(&Token::RParen)?;
+            }
+            if self.parse_keyword(Keyword::SORTKEY) {
+                self.expect_token(&Token::LParen)?;
+                sortkey = Some(self.parse_comma_separated(|p| p.parse_expr())?);
+                self.expect_token(&Token::RParen)?;
+            }
         }
 
         // Parse optional `AS ( query )`

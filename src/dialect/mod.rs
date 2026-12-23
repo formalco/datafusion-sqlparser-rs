@@ -1224,7 +1224,8 @@ pub trait Dialect: Debug + Any {
         false
     }
 
-    /// Returns true if the dialect supports Redshift CREATE TABLE options.
+    /// Returns true if the dialect accepts Redshift CREATE TABLE options in any order
+    /// and supports explicit COMPOUND and INTERLEAVED sort keys.
     fn supports_redshift_create_table_options(&self) -> bool {
         false
     }
